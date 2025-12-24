@@ -217,7 +217,7 @@ endif()
 if (LLAMA_BUILD_COMMON)
     add_subdirectory(common)
     if (LLAMA_HTTPLIB)
-        add_subdirectory(vendor/cpp-httplib)
+        add_subdirectory(deps/cpp-httplib)
     endif()
 endif()
 
