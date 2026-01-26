@@ -989,6 +989,81 @@ bool llama_kv_cache::get_has_shift() const {
     return result;
 }
 
+uint32_t llama_kv_cache::get_n_layer() const {
+    return layers.size();
+}
+
+int64_t llama_kv_cache::get_k_vector_size(int32_t layer_idx) const {
+    if (layer_idx < 0 || (uint32_t)layer_idx >= layers.size()) {
+        return -1;
+    }
+
+    const auto & layer = layers[layer_idx];
+    const uint32_t il = layer.il;
+    const uint32_t n_embd_k_gqa = hparams.n_embd_k_gqa(il);
+
+    // Return size in bytes for float data
+    return n_embd_k_gqa * sizeof(float);
+}
+
+int64_t llama_kv_cache::get_k_vector(int32_t layer_idx, int32_t pos, float * out_data, int64_t out_size) const {
+    if (layer_idx < 0 || (uint32_t)layer_idx >= layers.size()) {
+        return -1;
+    }
+    if (out_data == nullptr) {
+        return -1;
+    }
+
+    const auto & layer = layers[layer_idx];
+    const uint32_t il = layer.il;
+    const uint32_t n_embd_k_gqa = hparams.n_embd_k_gqa(il);
+
+    // Check output buffer size
+    const int64_t required_size = n_embd_k_gqa * sizeof(float);
+    if (out_size < required_size) {
+        return -1;
+    }
+
+    // Get the K tensor - use stream 0 for now
+    ggml_tensor * k = layer.k;
+    if (k == nullptr && !layer.k_stream.empty()) {
+        k = layer.k_stream[0];
+    }
+    if (k == nullptr) {
+        return -1;
+    }
+
+    // Validate position
+    const uint32_t kv_size = get_size();
+    if (pos < 0 || (uint32_t)pos >= kv_size) {
+        return -1;
+    }
+
+    // Calculate offset into the K tensor
+    // K tensor layout: [n_embd_k_gqa, kv_size] or similar
+    const size_t row_size = ggml_row_size(k->type, n_embd_k_gqa);
+    const size_t offset = pos * row_size;
+
+    // Read the data - this handles GPU memory transfer if needed
+    // First read raw data, then convert to float if necessary
+    if (k->type == GGML_TYPE_F32) {
+        ggml_backend_tensor_get(k, out_data, offset, row_size);
+    } else if (k->type == GGML_TYPE_F16) {
+        // Need to convert from f16 to f32
+        std::vector<ggml_fp16_t> tmp(n_embd_k_gqa);
+        ggml_backend_tensor_get(k, tmp.data(), offset, row_size);
+        for (uint32_t i = 0; i < n_embd_k_gqa; i++) {
+            out_data[i] = ggml_fp16_to_fp32(tmp[i]);
+        }
+    } else {
+        // For quantized types, we'd need dequantization
+        // For now, return error for unsupported types
+        return -1;
+    }
+
+    return required_size;
+}
+
 uint32_t llama_kv_cache::get_n_kv(const slot_info & sinfo) const {
     uint32_t result = 0;
 

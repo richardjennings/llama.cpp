@@ -4,6 +4,7 @@
 #include "llama-impl.h"
 #include "llama-batch.h"
 #include "llama-io.h"
+#include "llama-kv-cache.h"
 #include "llama-memory.h"
 #include "llama-mmap.h"
 #include "llama-model.h"
@@ -3299,6 +3300,51 @@ bool llama_memory_can_shift(llama_memory_t mem) {
     }
 
     return mem->get_can_shift();
+}
+
+int64_t llama_kv_cache_get_k_vector(
+        llama_context * ctx,
+        int32_t layer_idx,
+        int32_t pos,
+        float * out_data,
+        int64_t out_size) {
+    if (!ctx) {
+        return -1;
+    }
+
+    llama_memory_t mem = ctx->get_memory();
+    if (!mem) {
+        return -1;
+    }
+
+    // Try to cast to llama_kv_cache
+    auto * kv_cache = dynamic_cast<llama_kv_cache *>(mem);
+    if (!kv_cache) {
+        return -1;
+    }
+
+    return kv_cache->get_k_vector(layer_idx, pos, out_data, out_size);
+}
+
+int64_t llama_kv_cache_k_vector_size(
+        llama_context * ctx,
+        int32_t layer_idx) {
+    if (!ctx) {
+        return -1;
+    }
+
+    llama_memory_t mem = ctx->get_memory();
+    if (!mem) {
+        return -1;
+    }
+
+    // Try to cast to llama_kv_cache
+    auto * kv_cache = dynamic_cast<llama_kv_cache *>(mem);
+    if (!kv_cache) {
+        return -1;
+    }
+
+    return kv_cache->get_k_vector_size(layer_idx);
 }
 
 // llama state API

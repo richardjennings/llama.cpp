@@ -152,6 +152,11 @@ public:
 
     bool get_has_shift() const;
 
+    // K vector access for attention analysis
+    uint32_t get_n_layer() const;
+    int64_t  get_k_vector_size(int32_t layer_idx) const;
+    int64_t  get_k_vector(int32_t layer_idx, int32_t pos, float * out_data, int64_t out_size) const;
+
     //
     // graph_build API
     //

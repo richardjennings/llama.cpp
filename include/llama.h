@@ -758,6 +758,25 @@ extern "C" {
     // Check if the memory supports shifting
     LLAMA_API bool llama_memory_can_shift(llama_memory_t mem);
 
+    // Get K vector data from the KV cache for attention-based analysis
+    // layer_idx: which layer to read from (0 to n_layer-1)
+    // pos: which position in the cache to read
+    // out_data: output buffer for the K vector (must be large enough)
+    // out_size: size of output buffer in bytes
+    // Returns: number of bytes written, or -1 on error
+    LLAMA_API int64_t llama_kv_cache_get_k_vector(
+            struct llama_context * ctx,
+                         int32_t   layer_idx,
+                         int32_t   pos,
+                           float * out_data,
+                         int64_t   out_size);
+
+    // Get the size in bytes of a single K vector for a layer
+    // Returns: size in bytes, or -1 on error
+    LLAMA_API int64_t llama_kv_cache_k_vector_size(
+            struct llama_context * ctx,
+                         int32_t   layer_idx);
+
     //
     // State / sessions
     //
