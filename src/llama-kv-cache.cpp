@@ -1056,9 +1056,18 @@ int64_t llama_kv_cache::get_k_vector(int32_t layer_idx, int32_t pos, float * out
             out_data[i] = ggml_fp16_to_fp32(tmp[i]);
         }
     } else {
-        // For quantized types, we'd need dequantization
-        // For now, return error for unsupported types
-        return -1;
+        // For quantized types, use the type's dequantization function
+        const struct ggml_type_traits * traits = ggml_get_type_traits(k->type);
+        if (traits == nullptr || traits->to_float == nullptr) {
+            return -1;
+        }
+
+        // Read raw quantized data
+        std::vector<uint8_t> tmp(row_size);
+        ggml_backend_tensor_get(k, tmp.data(), offset, row_size);
+
+        // Dequantize to float
+        traits->to_float(tmp.data(), out_data, n_embd_k_gqa);
     }
 
     return required_size;
