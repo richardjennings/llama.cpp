@@ -3347,6 +3347,31 @@ int64_t llama_kv_cache_k_vector_size(
     return kv_cache->get_k_vector_size(layer_idx);
 }
 
+int32_t llama_kv_cache_get_k_vectors_batch(
+        llama_context * ctx,
+        int32_t layer_idx,
+        const int32_t * positions,
+        int32_t n_positions,
+        float * out_data,
+        int64_t out_size) {
+    if (!ctx) {
+        return -1;
+    }
+
+    llama_memory_t mem = ctx->get_memory();
+    if (!mem) {
+        return -1;
+    }
+
+    // Try to cast to llama_kv_cache
+    auto * kv_cache = dynamic_cast<llama_kv_cache *>(mem);
+    if (!kv_cache) {
+        return -1;
+    }
+
+    return kv_cache->get_k_vectors_batch(layer_idx, positions, n_positions, out_data, out_size);
+}
+
 // llama state API
 
 // deprecated

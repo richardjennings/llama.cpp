@@ -777,6 +777,21 @@ extern "C" {
             struct llama_context * ctx,
                          int32_t   layer_idx);
 
+    // Batch read K vectors from the KV cache
+    // layer_idx: which layer to read from (0 to n_layer-1)
+    // positions: array of positions to read
+    // n_positions: number of positions in the array
+    // out_data: output buffer for all K vectors (must be n_positions * k_vector_size bytes)
+    // out_size: size of output buffer in bytes
+    // Returns: number of vectors successfully read, or -1 on error
+    LLAMA_API int32_t llama_kv_cache_get_k_vectors_batch(
+            struct llama_context * ctx,
+                         int32_t   layer_idx,
+                   const int32_t * positions,
+                         int32_t   n_positions,
+                           float * out_data,
+                         int64_t   out_size);
+
     //
     // State / sessions
     //

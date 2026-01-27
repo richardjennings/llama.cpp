@@ -1073,6 +1073,82 @@ int64_t llama_kv_cache::get_k_vector(int32_t layer_idx, int32_t pos, float * out
     return required_size;
 }
 
+int32_t llama_kv_cache::get_k_vectors_batch(int32_t layer_idx, const int32_t * positions, int32_t n_positions, float * out_data, int64_t out_size) const {
+    if (layer_idx < 0 || (uint32_t)layer_idx >= layers.size()) {
+        return -1;
+    }
+    if (positions == nullptr || out_data == nullptr || n_positions <= 0) {
+        return -1;
+    }
+
+    const auto & layer = layers[layer_idx];
+    const uint32_t il = layer.il;
+    const uint32_t n_embd_k_gqa = hparams.n_embd_k_gqa(il);
+
+    // Check output buffer size
+    const int64_t vector_size_bytes = n_embd_k_gqa * sizeof(float);
+    const int64_t required_size = vector_size_bytes * n_positions;
+    if (out_size < required_size) {
+        return -1;
+    }
+
+    // Get the K tensor
+    ggml_tensor * k = layer.k;
+    if (k == nullptr && !layer.k_stream.empty()) {
+        k = layer.k_stream[0];
+    }
+    if (k == nullptr) {
+        return -1;
+    }
+
+    const uint32_t kv_size = get_size();
+    const size_t row_size = ggml_row_size(k->type, n_embd_k_gqa);
+
+    // Get type traits for dequantization if needed
+    const struct ggml_type_traits * traits = nullptr;
+    if (k->type != GGML_TYPE_F32 && k->type != GGML_TYPE_F16) {
+        traits = ggml_get_type_traits(k->type);
+        if (traits == nullptr || traits->to_float == nullptr) {
+            return -1;
+        }
+    }
+
+    // Temporary buffers for non-F32 types
+    std::vector<ggml_fp16_t> tmp_f16;
+    std::vector<uint8_t> tmp_quant;
+    if (k->type == GGML_TYPE_F16) {
+        tmp_f16.resize(n_embd_k_gqa);
+    } else if (traits != nullptr) {
+        tmp_quant.resize(row_size);
+    }
+
+    int32_t vectors_read = 0;
+    for (int32_t i = 0; i < n_positions; i++) {
+        int32_t pos = positions[i];
+        if (pos < 0 || (uint32_t)pos >= kv_size) {
+            continue; // Skip invalid positions
+        }
+
+        const size_t offset = pos * row_size;
+        float * out_ptr = out_data + (vectors_read * n_embd_k_gqa);
+
+        if (k->type == GGML_TYPE_F32) {
+            ggml_backend_tensor_get(k, out_ptr, offset, row_size);
+        } else if (k->type == GGML_TYPE_F16) {
+            ggml_backend_tensor_get(k, tmp_f16.data(), offset, row_size);
+            for (uint32_t j = 0; j < n_embd_k_gqa; j++) {
+                out_ptr[j] = ggml_fp16_to_fp32(tmp_f16[j]);
+            }
+        } else {
+            ggml_backend_tensor_get(k, tmp_quant.data(), offset, row_size);
+            traits->to_float(tmp_quant.data(), out_ptr, n_embd_k_gqa);
+        }
+        vectors_read++;
+    }
+
+    return vectors_read;
+}
+
 uint32_t llama_kv_cache::get_n_kv(const slot_info & sinfo) const {
     uint32_t result = 0;
 
